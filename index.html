@@ -99,11 +99,25 @@ video.peer{width:100%;border-radius:10px;margin-bottom:8px}
 #social .meet button.off{background:#ea4335}
 .meet button.off::after{content:"";position:absolute;left:11px;right:11px;top:50%;height:3px;background:#fff;transform:rotate(-45deg)}
 #who:has(option:only-child){display:none}
+#videos{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.tile{background:radial-gradient(circle,#4d5656,#13232a 80%)}
+.tile span{width:64px;height:64px;font-weight:700}
+.tile small{color:#fff;background:#0006;font-size:13px}
+.tile i{position:absolute;top:6px;right:6px;font-style:normal;font-size:12px;width:24px;height:24px;border-radius:50%;background:#0f3443;display:grid;place-items:center}
+#social .meet{background:#202124;border-radius:30px;padding:8px;gap:8px;flex-wrap:nowrap}
+#social .meet button{width:56px;height:46px;border:0;border-radius:14px;display:grid;place-items:center;background:#3c4043;color:#fff}
+#social .meet button.off{background:#f9dedc;color:#601410}
+#social .meet #hang{width:68px;border-radius:24px;background:#d93025;color:#fff}
+.meet button.off::after{display:none}
+.meet svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.meet .slash{display:none}
+.meet .off .slash{display:block}
+#hang svg{fill:currentColor}
 </style></head><body>
 <header><button data-a="home">🏆 Auction Arena</button><span class="m">Beta</span></header>
-<div id="layout"><main id="app"></main><aside id="social" class="card" hidden><h2>Live chat and video</h2><small>Camera, mic and chat</small>
+<div id="layout"><main id="app"></main><aside id="social" class="card" hidden><h2>Live chat and video</h2><small>Camera, mic and chat (version 7)</small>
 <div id="videos"></div>
-<div class="meet"><button id="micBtn" data-a="mic" class="off" aria-label="Microphone on or off">🎤</button><button id="camBtn" data-a="cam" class="off" aria-label="Camera on or off">📷</button></div>
+<div class="meet"><button id="micBtn" data-a="mic" class="off" aria-label="Microphone on or off"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg></button><button id="camBtn" data-a="cam" class="off" aria-label="Camera on or off"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/><path class="slash" d="M4 4l16 16"/></svg></button><button id="hang" data-a="hang" aria-label="Turn off mic and camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15c5-6 13-6 18 0l-3 2-3-2v-3q-3-1-6 0v3l-3 2z"/></svg></button></div>
 <div id="log"></div><form id="chat" class="row"><select id="who" aria-label="Chat as"></select><input name="msg" placeholder="Type a message" maxlength="140"><button class="gold">Send</button><button type="button" id="noteBtn" data-a="note">⏺ Record voice note</button></form></aside>
 </div><div id="err" role="alert"></div>
 <script>
@@ -342,7 +356,7 @@ async function toggle(kind){
 }
 function tile(id){
   let el=document.getElementById('tile-'+id);
-  if(!el){el=document.createElement('div');el.id='tile-'+id;el.className='tile';el.innerHTML='<span></span><video autoplay muted playsinline></video><small></small>';$('#videos').append(el)}
+  if(!el){el=document.createElement('div');el.id='tile-'+id;el.className='tile';el.innerHTML='<span></span><video autoplay muted playsinline></video><small></small><i>🔇</i>';$('#videos').append(el)}
   return el;
 }
 function paintTiles(){
@@ -355,7 +369,7 @@ function paintTiles(){
     el.classList.toggle('live',mine?!!cam:!!p.video);el.classList.toggle('mine',mine);
     el.querySelector('span').textContent=p.name[0].toUpperCase();
     const muted=mine?!(mic&&mic.getAudioTracks()[0].enabled):!p.audio;
-    el.querySelector('small').textContent=(muted?'🔇 ':'🎙 ')+p.name;
+    el.querySelector('small').textContent=mine?p.name+' (you)':p.name;el.querySelector('i').hidden=!muted;
   });
 }
 async function voiceNote(){
@@ -492,7 +506,7 @@ const ACTIONS={
   order:id=>{const o=room().order,i=o.indexOf(id);i<0?o.push(id):o.splice(i,1);save();render()},
   bid:v=>hostConn?hostConn.send({t:'bid',v:Number(v)}):bid(acting,Number(v)),
   pass:()=>hostConn?hostConn.send({t:'pass'}):pass(),
-  custom:()=>{const v=Number(typed);typed='';ACTIONS.bid(v)},cam:()=>toggle('video'),mic:()=>toggle('audio'),note:voiceNote,
+  custom:()=>{const v=Number(typed);typed='';ACTIONS.bid(v)},cam:()=>toggle('video'),hang:()=>{stopCam();setFlag('audio',false);setFlag('video',false)},mic:()=>toggle('audio'),note:voiceNote,
   play:id=>voices[id]?new Audio(voices[id]).play():err('That voice note is no longer available.'),
   act:id=>{acting=id;render()},
   pause:()=>{room().game.paused=!room().game.paused;save();render()},
