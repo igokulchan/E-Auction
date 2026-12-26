@@ -87,11 +87,24 @@ body.playing header{display:none}
 video.peer{width:100%;border-radius:10px;margin-bottom:8px}
 #social h2{font-size:18px;margin:0}
 #social #log{height:120px}
+#videos{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:6px;margin:8px 0}
+.tile{position:relative;aspect-ratio:4/3;background:#1b2030;border-radius:12px;overflow:hidden;display:grid;place-items:center}
+.tile span{font-size:30px;width:52px;height:52px;border-radius:50%;background:#5b4bd6;display:grid;place-items:center}
+.tile video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
+.tile.live video{display:block}
+.tile.mine video{transform:scaleX(-1)}
+.tile small{position:absolute;left:6px;bottom:4px;background:#000a;color:#fff;padding:0 6px;border-radius:6px;font-size:12px}
+.meet{display:flex;justify-content:center;gap:16px}
+#social .meet button{width:52px;height:52px;border-radius:50%;padding:0;font-size:22px;background:#3c4043;position:relative}
+#social .meet button.off{background:#ea4335}
+.meet button.off::after{content:"";position:absolute;left:11px;right:11px;top:50%;height:3px;background:#fff;transform:rotate(-45deg)}
+#who:has(option:only-child){display:none}
 </style></head><body>
 <header><button data-a="home">🏆 Auction Arena</button><span class="m">Beta</span></header>
 <div id="layout"><main id="app"></main><aside id="social" class="card" hidden><h2>Live chat and video</h2><small>Camera, mic and chat</small>
-<video id="video" autoplay muted playsinline hidden></video><div class="row"><button id="camBtn" data-a="cam">📹 Video on</button><button id="micBtn" data-a="mic">🎙 Voice on</button></div>
-<div id="videos"></div><div id="log"></div><form id="chat" class="row"><select id="who" aria-label="Chat as"></select><input name="msg" placeholder="Type a message" maxlength="140"><button class="gold">Send</button><button type="button" id="noteBtn" data-a="note">⏺ Record voice note</button></form></aside>
+<div id="videos"></div>
+<div class="meet"><button id="micBtn" data-a="mic" class="off" aria-label="Microphone on or off">🎤</button><button id="camBtn" data-a="cam" class="off" aria-label="Camera on or off">📷</button></div>
+<div id="log"></div><form id="chat" class="row"><select id="who" aria-label="Chat as"></select><input name="msg" placeholder="Type a message" maxlength="140"><button class="gold">Send</button><button type="button" id="noteBtn" data-a="note">⏺ Record voice note</button></form></aside>
 </div><div id="err" role="alert"></div>
 <script>
 /* ---------- Auction data ---------- */
@@ -200,7 +213,7 @@ function settle(){
 function finish(){const g=room().game;g.over=true;save();go('results')}
 function tick(){
   const g=room()&&room().game;
-  if(hostConn||view!=='game'||!g||g.paused||g.over)return;
+  if(hostConn||!g||(view!=='game'&&!room().online)||g.paused||g.over)return;
   g.time--;g.t--;
   if(g.time<=0){g.time=0;return settle()}
   if(g.t<=0)return settle();
@@ -296,34 +309,64 @@ function paintSocial(){
   if(!show){stopCam();return}
   const who=$('#who').value;
   $('#who').innerHTML=room().players.filter(p=>room().online?p.id===myId:!p.bot).map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');
-  if(player(who))$('#who').value=who;
+  if(player(who))$('#who').value=who;paintTiles();
   $('#log').innerHTML=(room().chat||[]).map(m=>`<p><b>${esc(m.n)}:</b> ${m.v?`<button type="button" data-a="play" data-v="${esc(m.v)}">▶ Voice note</button>`:esc(m.t)}</p>`).join('')||'<small>No messages yet.</small>';
   $('#log').scrollTop=1e6;
 }
-let want={video:false,audio:false},rec=null;
-const voices={};
-function paintMedia(){$('#camBtn').textContent=want.video?'📹 Video off':'📹 Video on';$('#micBtn').textContent=want.audio?'🎙 Voice off':'🎙 Voice on'}
-function stopCam(){
-  if(stream){Object.values(calls).forEach(c=>c&&c.close());calls={};setCam(false);stream.getTracks().forEach(t=>t.stop())}
-  stream=null;want={video:false,audio:false};$('#video').hidden=true;paintMedia();
+let mic=null,cam=null,rec=null,busy=false,seen=0,myName='';
+const voices={},token=sessionStorage.getItem('arena-token')||Math.random().toString(36).slice(2);
+sessionStorage.setItem('arena-token',token);
+function paintMedia(){$('#micBtn').classList.toggle('off',!(mic&&mic.getAudioTracks()[0].enabled));$('#camBtn').classList.toggle('off',!cam)}
+function setFlag(key,val){
+  if(hostConn)hostConn.send({t:'media',key,val});
+  else if(room()&&room().online){player(myId)[key]=val;save()}
+  paintMedia();paintTiles();
 }
-async function setMedia(kind){
-  const next={...want,[kind]:!want[kind]};stopCam();
-  if(!next.video&&!next.audio)return;
+function hangUp(kind){Object.keys(calls).filter(k=>k.startsWith(kind)).forEach(k=>{calls[k].c.close();delete calls[k]})}
+function stopCam(){
+  [['audio',mic],['video',cam]].forEach(([k,st])=>{if(st){hangUp(k);st.getTracks().forEach(t=>t.stop())}});
+  mic=cam=null;paintMedia();
+}
+async function toggle(kind){
+  if(busy)return;busy=true;
   try{
-    stream=await navigator.mediaDevices.getUserMedia(next);want=next;
-    $('#video').srcObject=stream;$('#video').hidden=!next.video;paintMedia();setCam(true);callAll();
+    if(kind==='audio'){
+      if(!mic)mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+      else{const t=mic.getAudioTracks()[0];t.enabled=!t.enabled}
+      setFlag('audio',mic.getAudioTracks()[0].enabled);
+    }else if(cam){hangUp('video');cam.getTracks().forEach(t=>t.stop());cam=null;setFlag('video',false)}
+    else{cam=await navigator.mediaDevices.getUserMedia({video:{width:480,frameRate:20}});setFlag('video',true)}
+    callAll();
   }catch(e){err('Allow camera and microphone access in the browser.')}
+  busy=false;
+}
+function tile(id){
+  let el=document.getElementById('tile-'+id);
+  if(!el){el=document.createElement('div');el.id='tile-'+id;el.className='tile';el.innerHTML='<span></span><video autoplay muted playsinline></video><small></small>';$('#videos').append(el)}
+  return el;
+}
+function paintTiles(){
+  const r=room();if(!r)return;
+  const list=r.players.filter(p=>!p.bot&&(r.online||p.id===$('#who').value));
+  [...$('#videos').children].forEach(el=>{if(!list.some(p=>'tile-'+p.id===el.id))el.remove()});
+  list.forEach(p=>{
+    const el=tile(p.id),mine=!r.online||p.id===myId,v=el.querySelector('video');
+    if(mine&&v.srcObject!==cam)v.srcObject=cam;
+    el.classList.toggle('live',mine?!!cam:!!p.video);el.classList.toggle('mine',mine);
+    el.querySelector('span').textContent=p.name[0].toUpperCase();
+    const muted=mine?!(mic&&mic.getAudioTracks()[0].enabled):!p.audio;
+    el.querySelector('small').textContent=(muted?'🔇 ':'🎙 ')+p.name;
+  });
 }
 async function voiceNote(){
   if(rec)return rec.stop();
   try{
-    const mic=await navigator.mediaDevices.getUserMedia({audio:true}),parts=[];
-    rec=new MediaRecorder(mic,{audioBitsPerSecond:24000});
+    const mic2=await navigator.mediaDevices.getUserMedia({audio:true}),parts=[];
+    rec=new MediaRecorder(mic2,{audioBitsPerSecond:24000,...(MediaRecorder.isTypeSupported('audio/mp4')?{mimeType:'audio/mp4'}:{})});
     const limit=setTimeout(()=>rec&&rec.stop(),15000);
     rec.ondataavailable=e=>parts.push(e.data);
     rec.onstop=()=>{
-      clearTimeout(limit);mic.getTracks().forEach(t=>t.stop());$('#noteBtn').textContent='⏺ Record voice note';
+      clearTimeout(limit);mic2.getTracks().forEach(t=>t.stop());$('#noteBtn').textContent='⏺ Record voice note';
       const f=new FileReader();f.onload=()=>postVoice(f.result);f.readAsDataURL(new Blob(parts,{type:rec.mimeType}));rec=null;
     };
     rec.start();$('#noteBtn').textContent='⏹ Stop and send';
@@ -341,13 +384,14 @@ function addVoice(p,data){
 /* ---------- Online play (PeerJS): the host's browser runs the game ---------- */
 const PID=c=>'auctionarena-'+c;
 function paintTimer(){const g=room().game;if(!g||!$('#t'))return;$('#t').textContent=g.t;$('#gt').textContent=mmss(g.time);$('#ring').style.setProperty('--p',100*g.t/room().config.secs);$('#ring').classList.toggle('low',g.t<=5)}
-function broadcast(){const r=db.rooms[code];if(r)conns.forEach(c=>c.open&&c.send({t:'state',room:r,you:c.pid}))}
+function broadcast(){const r=db.rooms[code];if(r)conns.forEach(c=>c.open&&c.send({t:'state',room:{...r,players:r.players.map(({token,...p})=>p)},you:c.pid}))}
 function dropNet(){if(hostConn)delete db.rooms[code];if(peer)peer.destroy();peer=hostConn=null;conns=[];calls={};$('#videos').innerHTML=''}
 function newPeer(id){
   if(typeof Peer==='undefined'){err('Online library did not load. Check your internet.');return null}
   const p=id?new Peer(id):new Peer();
-  p.on('call',c=>{c.answer();c.on('stream',st=>showVideo(c.metadata.pid,st))});
+  p.on('call',c=>{c.answer();c.on('stream',st=>showMedia(c.metadata,st))});
   p.on('error',e=>err(e.type==='peer-unavailable'?'Room not found. Is the host still online?':'Connection problem: '+e.type));
+  p.on('disconnected',()=>setTimeout(()=>{if(!p.destroyed&&p.disconnected)p.reconnect()},500));
   return p;
 }
 function hostNet(){
@@ -355,23 +399,23 @@ function hostNet(){
   peer.on('open',id=>{room().players[0].peer=id;save()});
   peer.on('connection',c=>{
     c.on('data',m=>fromGuest(c,m));
-    c.on('close',()=>{const p=player(c.pid);if(p)p.online=false;conns=conns.filter(x=>x!==c)});
+    c.on('close',()=>{const p=player(c.pid);conns=conns.filter(x=>x!==c);if(p&&!conns.some(x=>x.pid===c.pid))p.online=false});
   });
 }
 function fromGuest(c,m){
   const r=room();
   if(m.t==='join'){
     const name=String(m.name).trim().slice(0,16);
-    let p=r.players.find(x=>x.remote&&!x.online&&x.name===name);
+    let p=r.players.find(x=>x.remote&&x.name===name&&(x.token===m.token||!x.online));
     if(!p){
       if(r.game||!addPlayer(name,false))return c.send({t:'no',msg:r.game?'Game already started.':'Room is full or name is taken.'});
       p=r.players[r.players.length-1];p.remote=true;
     }
-    p.online=true;p.peer=c.peer;c.pid=p.id;conns.push(c);save();return render();
+    conns=conns.filter(x=>x.pid!==p.id);p.token=m.token;p.online=true;p.peer=c.peer;c.pid=p.id;conns.push(c);save();return render();
   }
   const p=player(c.pid),g=r.game;if(!p)return;
   if(m.t==='ready')p.ready=!p.ready;
-  if(m.t==='cam')p.cam=!!m.on;
+  if(m.t==='media'&&(m.key==='audio'||m.key==='video'))p[m.key]=!!m.val;
   if(m.t==='voice'){if(typeof m.data==='string'&&m.data.startsWith('data:audio')&&m.data.length<1e6)addVoice(p,m.data);return}
   if(m.t==='chat')r.chat=[...(r.chat||[]),{n:p.name,t:String(m.text).slice(0,140)}].slice(-40);
   if(g&&!g.over&&!g.paused){
@@ -383,33 +427,42 @@ function fromGuest(c,m){
 function joinNet(c,name){
   dropNet();if(!(peer=newPeer()))return;
   err('Connecting…');
-  peer.on('open',()=>{
-    code=c;lastSig='';hostConn=peer.connect(PID(c),{reliable:true});
-    hostConn.on('open',()=>hostConn.send({t:'join',name}));
-    hostConn.on('close',()=>err('Host disconnected.'));
-    hostConn.on('data',m=>{
-      if(m.t==='no')return err(m.msg);
-      if(m.t==='voice'){voices[m.id]=m.data;return}
-      db.rooms[code]=m.room;myId=m.you;
-      const g=m.room.game,v=!g?'lobby':g.over?'results':'game',sig=JSON.stringify(m.room,(k,x)=>k==='t'||k==='time'?0:x);
-      if(sig!==lastSig||v!==view){lastSig=sig;view=v;render()}else paintTimer();
-    });
-  });
+  myName=name;peer.on('open',()=>{if(hostConn)return;code=c;lastSig='';connectHost()});
 }
-function showVideo(pid,st){
-  let v=document.getElementById('v-'+pid);
-  if(!v){v=document.createElement('video');v.id='v-'+pid;v.autoplay=v.playsInline=true;v.className='peer';$('#videos').append(v)}
-  v.srcObject=st;v.style.display=st.getVideoTracks().length?'':'none';
-  if(!st.getVideoTracks().length)v.play().catch(()=>{});
-}
-function setCam(on){
-  if(hostConn)hostConn.send({t:'cam',on});
-  else if(room()&&room().online){player(myId).cam=on;save()}
+function showMedia({pid,kind},st){
+  if(kind==='video'){tile(pid).querySelector('video').srcObject=st;return paintTiles()}
+  let a=document.getElementById('a-'+pid);
+  if(!a){a=document.createElement('audio');a.id='a-'+pid;document.body.append(a)}
+  a.srcObject=st;a.play().catch(()=>{err('Tap anywhere to turn on sound.');document.addEventListener('click',()=>a.play(),{once:true})});
 }
 function callAll(){
-  if(!stream||!peer||!room()||!room().online)return;
-  room().players.forEach(p=>{if(p.peer&&p.id!==myId&&!calls[p.id])calls[p.id]=peer.call(p.peer,stream,{metadata:{pid:myId}})});
+  const r=room();if(!peer||!r||!r.online)return;
+  [['audio',mic],['video',cam]].forEach(([kind,st])=>st&&r.players.forEach(p=>{
+    const k=kind+p.id;if(!p.peer||p.id===myId||(calls[k]&&calls[k].to===p.peer))return;
+    if(calls[k])calls[k].c.close();
+    const c=peer.call(p.peer,st,{metadata:{pid:myId,kind}});if(c)calls[k]={c,to:p.peer};
+  }));
 }
+function connectHost(){
+  const c=peer.connect(PID(code),{reliable:true});hostConn=c;seen=Date.now();
+  c.on('open',()=>c.send({t:'join',name:myName,token}));
+  c.on('data',m=>{
+    if(c!==hostConn)return;seen=Date.now();
+    if(m.t==='ping')return;
+    if(m.t==='no'){hostConn=null;return err(m.msg)}
+    if(m.t==='voice'){voices[m.id]=m.data;return}
+    db.rooms[code]=m.room;myId=m.you;
+    const g=m.room.game,v=!g?'lobby':g.over?'results':'game',sig=JSON.stringify(m.room,(k,x)=>k==='t'||k==='time'?0:x);
+    if(sig!==lastSig||v!==view){lastSig=sig;view=v;render()}else paintTimer();
+  });
+}
+/* heartbeat: host pings, guest redials when the line goes quiet */
+setInterval(()=>{
+  if(!hostConn)return conns.forEach(c=>c.open&&c.send({t:'ping'}));
+  if(Date.now()-seen<8000||!peer)return;
+  err('Reconnecting…');if(peer.disconnected)peer.reconnect();
+  const old=hostConn;connectHost();old.close();
+},2500);
 function decorate(){
   const r=db.rooms[code];if(!r||!r.online||(view!=='lobby'&&view!=='game'&&view!=='results'))return;
   const drop=q=>document.querySelectorAll(q).forEach(e=>e.remove());
@@ -420,7 +473,6 @@ function decorate(){
     const f=$('#app input[name=user]');if(f){f.nextElementSibling.remove();f.remove()}
     $('#app h2').insertAdjacentHTML('afterend','<p><button class="gold" data-a="invite">🔗 Copy invite link for friends</button></p>');
   }
-  r.players.forEach(p=>{const v=document.getElementById('v-'+p.id);if(v&&!p.cam){v.remove()}if(!p.cam&&p.id!==myId&&v)v.srcObject=null});
   callAll();
 }
 function render(){
@@ -440,7 +492,7 @@ const ACTIONS={
   order:id=>{const o=room().order,i=o.indexOf(id);i<0?o.push(id):o.splice(i,1);save();render()},
   bid:v=>hostConn?hostConn.send({t:'bid',v:Number(v)}):bid(acting,Number(v)),
   pass:()=>hostConn?hostConn.send({t:'pass'}):pass(),
-  custom:()=>{const v=Number(typed);typed='';ACTIONS.bid(v)},cam:()=>setMedia('video'),mic:()=>setMedia('audio'),note:voiceNote,
+  custom:()=>{const v=Number(typed);typed='';ACTIONS.bid(v)},cam:()=>toggle('video'),mic:()=>toggle('audio'),note:voiceNote,
   play:id=>voices[id]?new Audio(voices[id]).play():err('That voice note is no longer available.'),
   act:id=>{acting=id;render()},
   pause:()=>{room().game.paused=!room().game.paused;save();render()},
