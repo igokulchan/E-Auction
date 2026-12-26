@@ -113,12 +113,29 @@ video.peer{width:100%;border-radius:10px;margin-bottom:8px}
 .meet .slash{display:none}
 .meet .off .slash{display:block}
 #hang svg{fill:currentColor}
+.tile{border:3px solid transparent;transition:border-color .15s,box-shadow .15s}
+.tile.speaking{border-color:#8ab4f8;box-shadow:0 0 18px 3px #4f8ef7}
+.tile.speaking span{box-shadow:0 0 0 8px #8ab4f855,0 0 0 16px #8ab4f822}
+.wave{flex:1;display:flex;align-items:center;gap:2px;height:28px;overflow:hidden;min-width:0}
+.wave i{flex:0 0 3px;border-radius:2px;background:#5d6785}
+.wave i.done{background:var(--g)}
+#recbar{display:flex;align-items:center;gap:6px;width:100%;background:#1b2030;border:1px solid #00e5ff44;border-radius:24px;padding:5px}
+#social #recbar button{width:32px;height:32px;padding:0;border:0;border-radius:50%;background:none;flex:none}
+#social #recbar .send{background:linear-gradient(135deg,#ffe66b,#F5A81D);color:#111}
+.dot{width:9px;height:9px;border-radius:50%;background:#f15c6d;flex:none}
+.vn{display:grid;grid-template-columns:auto auto 1fr;gap:2px 6px;align-items:center;background:#1b2030;border:1px solid #00e5ff44;border-radius:12px;padding:8px;margin:6px 0}
+.vn .av{grid-row:span 2;width:34px;height:34px;border-radius:50%;background:#5b4bd6;display:grid;place-items:center;font-weight:700}
+#social .vn button{width:26px;padding:0;border:0;background:none}
+.vn .wave{grid-column:3}
+.vn small{grid-column:2/4;font-size:11px;color:var(--m)}
+.vn small:last-child{grid-column:3;text-align:right}
 </style></head><body>
 <header><button data-a="home">🏆 Auction Arena</button><span class="m">Beta</span></header>
-<div id="layout"><main id="app"></main><aside id="social" class="card" hidden><h2>Live chat and video</h2><small>Camera, mic and chat (version 7)</small>
+<div id="layout"><main id="app"></main><aside id="social" class="card" hidden><h2>Live chat and video</h2><small>Camera, mic and chat (version 10)</small>
 <div id="videos"></div>
-<div class="meet"><button id="micBtn" data-a="mic" class="off" aria-label="Microphone on or off"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg></button><button id="camBtn" data-a="cam" class="off" aria-label="Camera on or off"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/><path class="slash" d="M4 4l16 16"/></svg></button><button id="hang" data-a="hang" aria-label="Turn off mic and camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15c5-6 13-6 18 0l-3 2-3-2v-3q-3-1-6 0v3l-3 2z"/></svg></button></div>
-<div id="log"></div><form id="chat" class="row"><select id="who" aria-label="Chat as"></select><input name="msg" placeholder="Type a message" maxlength="140"><button class="gold">Send</button><button type="button" id="noteBtn" data-a="note">⏺ Record voice note</button></form></aside>
+<div class="meet"><button id="micBtn" data-a="mic" class="off" aria-label="Microphone on or off"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg></button><button id="camBtn" data-a="cam" class="off" aria-label="Camera on or off"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/><path class="slash" d="M4 4l16 16"/></svg></button></div>
+<div id="log"></div><form id="chat" class="row"><select id="who" aria-label="Chat as"></select><input name="msg" placeholder="Type a message" maxlength="140"><button class="gold">Send</button><button type="button" id="noteBtn" data-a="note">🎤 Record voice note</button>
+<div id="recbar" hidden><button type="button" data-a="recbin" aria-label="Delete recording">🗑</button><b class="dot"></b><span id="rectime">0:00</span><div id="recwave" class="wave"></div><button type="button" id="recpause" data-a="recpause" aria-label="Pause or resume">⏸</button><button type="button" class="send" data-a="recstop" aria-label="Send voice note">➤</button></div></form></aside>
 </div><div id="err" role="alert"></div>
 <script>
 /* ---------- Auction data ---------- */
@@ -324,12 +341,27 @@ function paintSocial(){
   const who=$('#who').value;
   $('#who').innerHTML=room().players.filter(p=>room().online?p.id===myId:!p.bot).map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');
   if(player(who))$('#who').value=who;paintTiles();
-  $('#log').innerHTML=(room().chat||[]).map(m=>`<p><b>${esc(m.n)}:</b> ${m.v?`<button type="button" data-a="play" data-v="${esc(m.v)}">▶ Voice note</button>`:esc(m.t)}</p>`).join('')||'<small>No messages yet.</small>';
-  $('#log').scrollTop=1e6;
+  $('#log').innerHTML=(room().chat||[]).map(m=>m.v?bubble(m):`<p><b>${esc(m.n)}:</b> ${esc(m.t)}</p>`).join('')||'<small>No messages yet.</small>';
+  $('#log').scrollTop=1e6;paintPlayer();
 }
 let mic=null,cam=null,rec=null,busy=false,seen=0,myName='';
 const voices={},token=sessionStorage.getItem('arena-token')||Math.random().toString(36).slice(2);
 sessionStorage.setItem('arena-token',token);
+/* speaking glow: measure loudness of each voice stream */
+let audioCtx=null;const meters={};
+function watch(id,st){
+  audioCtx=audioCtx||new AudioContext();audioCtx.resume();
+  const an=audioCtx.createAnalyser();an.fftSize=512;audioCtx.createMediaStreamSource(st).connect(an);meters[id]=an;
+}
+document.addEventListener('click',()=>audioCtx&&audioCtx.resume());
+setInterval(()=>{
+  const own=room()&&(room().online?myId:$('#who').value);
+  for(const [id,an] of Object.entries(meters)){
+    const d=new Uint8Array(an.fftSize);an.getByteTimeDomainData(d);
+    const loud=Math.sqrt(d.reduce((a,v)=>a+(v-128)**2,0)/d.length)>5&&(id!=='me'||!!mic);
+    const el=document.getElementById('tile-'+(id==='me'?own:id));if(el)el.classList.toggle('speaking',loud);
+  }
+},150);
 function paintMedia(){$('#micBtn').classList.toggle('off',!(mic&&mic.getAudioTracks()[0].enabled));$('#camBtn').classList.toggle('off',!cam)}
 function setFlag(key,val){
   if(hostConn)hostConn.send({t:'media',key,val});
@@ -345,7 +377,7 @@ async function toggle(kind){
   if(busy)return;busy=true;
   try{
     if(kind==='audio'){
-      if(!mic)mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+      if(!mic)mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}),watch('me',mic);
       else{const t=mic.getAudioTracks()[0];t.enabled=!t.enabled}
       setFlag('audio',mic.getAudioTracks()[0].enabled);
     }else if(cam){hangUp('video');cam.getTracks().forEach(t=>t.stop());cam=null;setFlag('video',false)}
@@ -372,29 +404,67 @@ function paintTiles(){
     el.querySelector('small').textContent=mine?p.name+' (you)':p.name;el.querySelector('i').hidden=!muted;
   });
 }
+const mmsec=n=>(n/60|0)+':'+String(n%60|0).padStart(2,'0');
+const wave=(a,done=0)=>a.map((h,i)=>`<i style="height:${3+h*.22}px" class="${i<done?'done':''}"></i>`).join('');
 async function voiceNote(){
-  if(rec)return rec.stop();
+  if(rec)return;
   try{
-    const mic2=await navigator.mediaDevices.getUserMedia({audio:true}),parts=[];
-    rec=new MediaRecorder(mic2,{audioBitsPerSecond:24000,...(MediaRecorder.isTypeSupported('audio/mp4')?{mimeType:'audio/mp4'}:{})});
-    const limit=setTimeout(()=>rec&&rec.stop(),15000);
+    const st=await navigator.mediaDevices.getUserMedia({audio:true}),parts=[],levels=[];
+    audioCtx=audioCtx||new AudioContext();await audioCtx.resume();
+    const an=audioCtx.createAnalyser(),d=new Uint8Array(an.fftSize);audioCtx.createMediaStreamSource(st).connect(an);
+    rec=new MediaRecorder(st,{audioBitsPerSecond:24000,...(MediaRecorder.isTypeSupported('audio/mp4')?{mimeType:'audio/mp4'}:{})});
+    const timer=setInterval(()=>{
+      if(!rec||rec.state!=='recording')return;
+      an.getByteTimeDomainData(d);levels.push(Math.min(100,Math.max(...d.map(v=>Math.abs(v-128)))*2));
+      $('#rectime').textContent=mmsec(levels.length/10);$('#recwave').innerHTML=wave(levels.slice(-24));
+      if(levels.length>=600)rec.stop();
+    },100);
     rec.ondataavailable=e=>parts.push(e.data);
     rec.onstop=()=>{
-      clearTimeout(limit);mic2.getTracks().forEach(t=>t.stop());$('#noteBtn').textContent='⏺ Record voice note';
-      const f=new FileReader();f.onload=()=>postVoice(f.result);f.readAsDataURL(new Blob(parts,{type:rec.mimeType}));rec=null;
+      clearInterval(timer);st.getTracks().forEach(t=>t.stop());
+      $('#recbar').hidden=true;$('#noteBtn').hidden=false;
+      const drop=rec.drop,type=rec.mimeType;rec=null;
+      if(drop||!levels.length)return;
+      const size=Math.ceil(levels.length/32),bars=[];
+      for(let k=0;k<levels.length;k+=size)bars.push(Math.max(...levels.slice(k,k+size)));
+      const f=new FileReader();f.onload=()=>postVoice(f.result,bars,Math.ceil(levels.length/10));f.readAsDataURL(new Blob(parts,{type}));
     };
-    rec.start();$('#noteBtn').textContent='⏹ Stop and send';
+    rec.start();$('#rectime').textContent='0:00';$('#recwave').innerHTML='';$('#recpause').textContent='⏸';
+    $('#recbar').hidden=false;$('#noteBtn').hidden=true;
   }catch(e){rec=null;err('Allow microphone access to record.')}
 }
-function postVoice(data){
-  if(hostConn)return hostConn.send({t:'voice',data});
-  const p=room()&&player($('#who').value);if(p)addVoice(p,data);
+function pauseNote(){
+  if(!rec)return;
+  const on=rec.state==='recording';on?rec.pause():rec.resume();$('#recpause').textContent=on?'⏺':'⏸';
 }
-function addVoice(p,data){
+function postVoice(data,bars,dur){
+  if(hostConn)return hostConn.send({t:'voice',data,bars,dur});
+  const p=room()&&player($('#who').value);if(p)addVoice(p,data,bars,dur);
+}
+function addVoice(p,data,bars,dur){
   const id=uid('v'),r=room();voices[id]=data;
   conns.forEach(c=>c.open&&c.send({t:'voice',id,data}));
-  r.chat=[...(r.chat||[]),{n:p.name,v:id}].slice(-40);save();paintSocial();
+  bars=(Array.isArray(bars)?bars:[]).slice(0,32).map(n=>Math.min(100,Math.max(0,Number(n)||0)));
+  const at=new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+  r.chat=[...(r.chat||[]),{n:p.name,v:id,bars,dur:Math.min(60,Number(dur)||0),at}].slice(-40);save();paintSocial();
 }
+const player1=new Audio();let playing='';
+const bubble=m=>`<div class="vn" data-vn="${esc(m.v)}"><span class="av">${esc(m.n[0].toUpperCase())}</span><button type="button" data-a="play" data-v="${esc(m.v)}">▶</button><div class="wave">${wave(m.bars||[])}</div><small>${esc(m.n)}, ${mmsec(m.dur||0)}</small><small>${esc(m.at||'')}</small></div>`;
+function paintPlayer(){
+  document.querySelectorAll('.vn').forEach(el=>{
+    const on=el.dataset.vn===playing,m=(room().chat||[]).find(x=>x.v===el.dataset.vn);if(!m)return;
+    const bars=el.querySelectorAll('.wave i'),done=on?Math.ceil(player1.currentTime/(m.dur||1)*bars.length):0;
+    bars.forEach((b,k)=>b.classList.toggle('done',k<done));
+    el.querySelector('button').textContent=on&&!player1.paused?'⏸':'▶';
+  });
+}
+function playNote(id){
+  if(!voices[id])return err('That voice note is no longer available.');
+  if(playing!==id){playing=id;player1.src=voices[id]}else if(!player1.paused)return player1.pause();
+  player1.play().catch(()=>err('This browser cannot play that voice note.'));
+}
+player1.ontimeupdate=player1.onplay=player1.onpause=paintPlayer;
+player1.onended=()=>{playing='';paintPlayer()};
 /* ---------- Online play (PeerJS): the host's browser runs the game ---------- */
 const PID=c=>'auctionarena-'+c;
 function paintTimer(){const g=room().game;if(!g||!$('#t'))return;$('#t').textContent=g.t;$('#gt').textContent=mmss(g.time);$('#ring').style.setProperty('--p',100*g.t/room().config.secs);$('#ring').classList.toggle('low',g.t<=5)}
@@ -430,7 +500,7 @@ function fromGuest(c,m){
   const p=player(c.pid),g=r.game;if(!p)return;
   if(m.t==='ready')p.ready=!p.ready;
   if(m.t==='media'&&(m.key==='audio'||m.key==='video'))p[m.key]=!!m.val;
-  if(m.t==='voice'){if(typeof m.data==='string'&&m.data.startsWith('data:audio')&&m.data.length<1e6)addVoice(p,m.data);return}
+  if(m.t==='voice'){if(typeof m.data==='string'&&m.data.startsWith('data:audio')&&m.data.length<1e6)addVoice(p,m.data,m.bars,m.dur);return}
   if(m.t==='chat')r.chat=[...(r.chat||[]),{n:p.name,t:String(m.text).slice(0,140)}].slice(-40);
   if(g&&!g.over&&!g.paused){
     if(m.t==='bid'&&Number.isInteger(m.v)&&m.v>=minNext()&&canBid(p,m.v))return bid(p.id,m.v);
@@ -447,7 +517,7 @@ function showMedia({pid,kind},st){
   if(kind==='video'){tile(pid).querySelector('video').srcObject=st;return paintTiles()}
   let a=document.getElementById('a-'+pid);
   if(!a){a=document.createElement('audio');a.id='a-'+pid;document.body.append(a)}
-  a.srcObject=st;a.play().catch(()=>{err('Tap anywhere to turn on sound.');document.addEventListener('click',()=>a.play(),{once:true})});
+  a.srcObject=st;watch(pid,st);a.play().catch(()=>{err('Tap anywhere to turn on sound.');document.addEventListener('click',()=>a.play(),{once:true})});
 }
 function callAll(){
   const r=room();if(!peer||!r||!r.online)return;
@@ -506,8 +576,8 @@ const ACTIONS={
   order:id=>{const o=room().order,i=o.indexOf(id);i<0?o.push(id):o.splice(i,1);save();render()},
   bid:v=>hostConn?hostConn.send({t:'bid',v:Number(v)}):bid(acting,Number(v)),
   pass:()=>hostConn?hostConn.send({t:'pass'}):pass(),
-  custom:()=>{const v=Number(typed);typed='';ACTIONS.bid(v)},cam:()=>toggle('video'),hang:()=>{stopCam();setFlag('audio',false);setFlag('video',false)},mic:()=>toggle('audio'),note:voiceNote,
-  play:id=>voices[id]?new Audio(voices[id]).play():err('That voice note is no longer available.'),
+  custom:()=>{const v=Number(typed);typed='';ACTIONS.bid(v)},cam:()=>toggle('video'),mic:()=>toggle('audio'),note:voiceNote,
+  play:playNote,recstop:()=>rec&&rec.stop(),recpause:pauseNote,recbin:()=>{if(rec){rec.drop=true;rec.stop()}},
   act:id=>{acting=id;render()},
   pause:()=>{room().game.paused=!room().game.paused;save();render()},
   full:()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.(),
