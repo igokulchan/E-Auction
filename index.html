@@ -56,7 +56,7 @@ h1{background:linear-gradient(90deg,#fff,#F5CB1D,#ff7ac6,#fff);background-size:3
 .arena .big.timer{font-size:64px;line-height:1.1}
 .arena .big.low{color:#ff4d4d;text-shadow:0 0 28px #ff4d4d;animation:pulse 1s infinite}
 @keyframes pulse{50%{transform:scale(1.18)}}
-.bids{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}
+.bids{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}
 .bids button{padding:14px 6px}
 .bids b{display:block;font-size:24px}
 .huge{font-size:22px;padding:18px 32px;margin:12px 0}
@@ -131,7 +131,7 @@ video.peer{width:100%;border-radius:10px;margin-bottom:8px}
 .vn small:last-child{grid-column:3;text-align:right}
 </style></head><body>
 <header><button data-a="home">🏆 Auction Arena</button><span class="m">Beta</span></header>
-<div id="layout"><main id="app"></main><aside id="social" class="card" hidden><h2>Live chat and video</h2><small>Camera, mic and chat (version 10)</small>
+<div id="layout"><main id="app"></main><aside id="social" class="card" hidden><h2>Live chat and video</h2><small>Camera, mic and chat (version 11)</small>
 <div id="videos"></div>
 <div class="meet"><button id="micBtn" data-a="mic" class="off" aria-label="Microphone on or off"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg></button><button id="camBtn" data-a="cam" class="off" aria-label="Camera on or off"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/><path class="slash" d="M4 4l16 16"/></svg></button></div>
 <div id="log"></div><form id="chat" class="row"><select id="who" aria-label="Chat as"></select><input name="msg" placeholder="Type a message" maxlength="140"><button class="gold">Send</button><button type="button" id="noteBtn" data-a="note">🎤 Record voice note</button>
@@ -202,8 +202,8 @@ function start(){
   r.game={queue,n:0,time:r.config.mins*60,history:[],unsold:[],paused:false,over:false,last:'Bidding is open.'};
   nextLot();go('game');
 }
-const base=()=>100*item(room().game.queue[room().game.n]).tier;
-const amount=k=>{const g=room().game;return g.bid?g.bid+k:base()+k-100};
+const base=()=>1;
+const amount=k=>{const g=room().game;return g.bid+k};
 const minNext=()=>room().game.bid?room().game.bid+1:base();
 const canBid=(p,v)=>!room().game.passed.includes(p.id)&&room().game.leader!==p.id&&v<=left(p);
 function nextLot(){
@@ -238,7 +238,7 @@ function settle(){
   if(w){w.team.push({id:it.id,price:g.bid});g.last=`Sold: ${it.name} to ${esc(w.name)} for ${g.bid}.`}
   else{g.unsold.push(it.id);g.last=`${it.name} went unsold.`}
   g.n++;
-  if(g.n>=g.queue.length||g.time<=0||room().players.every(p=>left(p)<100))return finish();
+  if(g.n>=g.queue.length||g.time<=0||room().players.every(p=>left(p)<1))return finish();
   nextLot();save();render();
 }
 function finish(){const g=room().game;g.over=true;save();go('results')}
@@ -292,11 +292,11 @@ game(){
   const r=room(),g=r.game,c=r.config,it=item(g.queue[g.n]),me=acting&&player(acting),lead=g.leader&&player(g.leader);
   const status=g.paused?'⏸ Game paused':me?`👉 ${esc(me.name)}, your turn!`:lead?`🔥 ${esc(lead.name)} is winning`:'⏳ Waiting for a bid…';
   const off=v=>me&&canBid(me,v)?'':'disabled';
-  const controls=g.paused?'<button class="gold huge" data-a="pause">▶ Resume game</button>':`<div class="bids">${[100,250,500].map(k=>`<button class="gold" data-a="bid" data-v="${amount(k)}" ${off(amount(k))}><b>+${k}</b><span>Bid ${amount(k)}</span></button>`).join('')}</div>
+  const controls=g.paused?'<button class="gold huge" data-a="pause">▶ Resume game</button>':`<div class="bids">${[1,100,250,500].map(k=>`<button class="gold" data-a="bid" data-v="${amount(k)}" ${off(amount(k))}><b>+${k}</b><span>Bid ${amount(k)}</span></button>`).join('')}</div>
 <div class="row center"><input id="custom" type="number" aria-label="Your own amount" placeholder="Your amount (${minNext()}+)" value="${typed}"><button data-a="custom" ${me?'':'disabled'}>Bid this</button><button data-a="pass" ${me?'':'disabled'}>Skip this one</button></div>`;
   return `<div class="row bar"><b>${esc(c.room)}</b><span class="m">${g.n+1} of ${g.queue.length}</span><span>⏱ <b id="gt">${mmss(g.time)}</b></span>${g.paused?'':'<button data-a="pause">⏸ Pause</button>'}<button data-a="full">⛶ Full screen</button><button data-a="end">End game</button></div>
 <div class="scores">${r.players.map(p=>`<div class="card ${p.id===g.leader?'on':''}"><b>${p.bot?'🤖':'🙂'} ${esc(p.name)}</b><div class="coins">${left(p).toLocaleString('en-IN')} coins</div><small>${p.team.length} won${g.passed.includes(p.id)?' · skipped':''}</small><br><small>${p.team.slice(-3).map(t=>item(t.id).name).join(', ')}</small>${!p.bot&&p.id!==acting&&canBid(p,minNext())?`<br><button data-a="act" data-v="${p.id}">Take turn</button>`:''}</div>`).join('')}</div>
-<div class="arena"><div class="card">${art(c.cat,it.name,it.id)}<h2>${it.name}</h2><p class="m">⭐ Rating ${it.rating} · Starts at ${base()}</p></div>
+<div class="arena"><div class="card">${art(c.cat,it.name,it.id)}<h2>${it.name}</h2><p class="m">⭐ Rating ${it.rating} · Bids from 1 coin</p></div>
 <div class="card play"><div id="ring" class="ring ${g.t<=5?'low':''}" style="--p:${100*g.t/c.secs}"><b id="t">${g.t}</b></div><div class="big">${g.bid?fmt(g.bid):'No bids yet'}</div><h2>${status}</h2>${controls}
 <small>🔔 ${g.last}<br>${g.history.slice(0,2).map(esc).join('<br>')}</small></div></div>`},
 results(){
@@ -308,7 +308,7 @@ results(){
 <p>Most expensive: ${top?`${item(top.id).name}, ${fmt(top.price)} by ${esc(top.p.name)}`:'no sales'}. Unsold: ${r.game.unsold.length}.</p>
 <div class="row">Scoring <select id="score">${opts(SCORING,s)}</select></div>
 <div class="grid" style="margin-top:14px">${rank.map((p,i)=>`<div class="card ${i?'':'on'}"><h2>${i+1}. ${esc(p.name)}</h2><div class="big">${score(p)} pts</div><p>Spent ${fmt(spent(p))}<br>Remaining ${fmt(left(p))}<br>${p.team.length} characters</p><small>${team(p)}</small></div>`).join('')}</div>
-<p><button class="gold" data-a="home">Back to lobby hall</button></p>`}
+<p><button class="gold" data-a="leave">Leave room</button></p>`}
 };
 let param;
 let typed='',stream=null;
@@ -336,7 +336,7 @@ function hydrate(){
 }
 /* ---------- Chat and camera (this device only) ---------- */
 function paintSocial(){
-  const show=view==='lobby'||view==='game';$('#social').hidden=!show;
+  const show=view==='lobby'||view==='game'||view==='results';$('#social').hidden=!show;
   if(!show){stopCam();return}
   const who=$('#who').value;
   $('#who').innerHTML=room().players.filter(p=>room().online?p.id===myId:!p.bot).map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');
@@ -570,6 +570,7 @@ function go(v,p){view=v;param=p;save();render();scrollTo(0,0)}
 /* ---------- Events ---------- */
 const ACTIONS={
   solo:()=>go('solo'),home:()=>{if(hostConn)dropNet();go('home')},
+  leave:()=>{stopCam();dropNet();go('home')},
   invite:()=>{const u=location.href.split('#')[0]+'#'+code;navigator.clipboard.writeText(u).then(()=>err('Invite link copied.'),()=>err(u))},create:v=>go('create',v),join:()=>go('join'),open:openRoom,start,
   ready:id=>{if(hostConn)return hostConn.send({t:'ready'});const p=player(id);p.ready=!p.ready;save();render()},
   bot:()=>{let n=1;while(room().players.some(p=>p.name==='Bot '+n))n++;if(addPlayer('Bot '+n,true)){save();render()}},
