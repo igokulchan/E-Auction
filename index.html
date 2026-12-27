@@ -136,6 +136,16 @@ video.peer{width:100%;border-radius:10px;margin-bottom:8px}
 .board .top{background:#f5cb1d22;color:var(--g);border-radius:8px}
 .was{margin-top:6px;padding:8px;border:1px solid var(--l);border-radius:10px}
 #social .meet #chatBtn{display:none}
+/* phone: large video pinned to the top during the auction */
+@media(max-width:900px){
+  #social:not(.open){overflow:visible}
+  body.playing:has(#videos .tile){padding-top:196px}
+  body.playing:has(#videos .tile:only-child){padding-top:246px}
+  .playing #social:not(.open) #videos{display:flex;position:fixed;top:0;left:0;right:0;margin:0;padding:6px;gap:6px;overflow-x:auto;background:#05060d;z-index:8}
+  .playing #social:not(.open) #videos .tile{flex:1 0 48%;height:180px}
+  .playing #social:not(.open) #videos .tile:only-child{flex-basis:100%;height:230px}
+  #social.open #videos .tile{flex:1 0 100%;height:230px}
+}
 @media(max-width:900px){
   body,body.playing{padding:0 10px 96px}
   body:has(.tile.live){padding-bottom:220px}
@@ -178,7 +188,7 @@ video.peer{width:100%;border-radius:10px;margin-bottom:8px}
 }
 </style></head><body>
 <header><button data-a="home">🏆 Auction Arena</button><span class="m">Beta</span></header>
-<div id="layout"><main id="app"></main><aside id="social" class="card" hidden><h2>Live chat and video</h2><small>Camera, mic and chat (version 17)</small>
+<div id="layout"><main id="app"></main><aside id="social" class="card" hidden><h2>Live chat and video</h2><small>Camera, mic and chat (version 18)</small>
 <div id="videos"></div>
 <div class="meet"><button id="micBtn" data-a="mic" class="off" aria-label="Microphone on or off"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg></button><button id="camBtn" data-a="cam" class="off" aria-label="Camera on or off"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/><path class="slash" d="M4 4l16 16"/></svg></button><button id="chatBtn" data-a="panel">💬 Chat</button></div>
 <div id="log"></div><form id="chat" class="row"><select id="who" aria-label="Chat as"></select><input name="msg" placeholder="Type a message" maxlength="140"><button class="gold">Send</button><button type="button" id="noteBtn" data-a="note">🎤 Record voice note</button>
